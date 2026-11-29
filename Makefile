@@ -26,10 +26,10 @@ run:
 		$(SERVICE)
 
 check-style:
-	$(HEADLESS) flake8 main.py tests
+	$(HEADLESS) flake8 main.py tests tools
 
 fix-style:
-	$(HEADLESS) autopep8 --in-place --recursive --aggressive --aggressive main.py tests
+	$(HEADLESS) autopep8 --in-place --recursive --aggressive --aggressive main.py tests tools
 
 check-types:
 	$(HEADLESS) mypy $(TYPE_ARGS) main.py
