@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Developer tools, PlantUML, and SDL/X11 runtime libraries for Pygame.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     make git curl nano ca-certificates \
-    default-jre graphviz plantuml \
+    default-jre graphviz plantuml ffmpeg \
     libgl1 libglib2.0-0 libx11-6 libxext6 libxrender1 libasound2 \
     && rm -rf /var/lib/apt/lists/*
 
