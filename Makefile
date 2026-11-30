@@ -19,25 +19,26 @@ build:
 
 # WSLg X11 access is provided only to the interactive run target.
 run:
-	$(DOCKER) run --rm --no-deps \
+	docker compose run --rm --no-deps \
 		-e DISPLAY="$${DISPLAY:-:0}" \
 		-e SDL_VIDEODRIVER=x11 \
+		-e SDL_AUDIODRIVER=pulseaudio \
+		-e PULSE_SERVER=unix:/mnt/wslg/PulseServer \
 		-v /tmp/.X11-unix:/tmp/.X11-unix \
-		$(SERVICE)
+		-v /mnt/wslg/PulseServer:/mnt/wslg/PulseServer \
+		game
 
 check-style:
-	$(HEADLESS) flake8 main.py tests tools
+	$(HEADLESS) flake8 main.py bartending_game tests tools
 
 fix-style:
-	$(HEADLESS) autopep8 --in-place --recursive --aggressive --aggressive main.py tests tools
+	$(HEADLESS) autopep8 --in-place --recursive --aggressive --aggressive main.py bartending_game tests tools
 
 check-types:
-	$(HEADLESS) mypy $(TYPE_ARGS) main.py
-
-check-type: check-types
+	$(HEADLESS) mypy $(TYPE_ARGS) main.py bartending_game
 
 run-security-check:
-	$(HEADLESS) bandit -r main.py
+	$(HEADLESS) bandit -r main.py bartending_game
 
 .PHONY: run-test
 run-test:
@@ -50,7 +51,7 @@ run-test-coverage:
 	docker compose run --rm --no-deps \
 		-e SDL_VIDEODRIVER=dummy \
 		game python -m pytest -s --verbose --color=yes \
-		--cov=main \
+		--cov=bartending_game \
 		--cov-report=term-missing \
 		--cov-report=html:docs/htmlcov tests/
 

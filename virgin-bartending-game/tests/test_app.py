@@ -1,6 +1,8 @@
 
 """Tests for the main Pygame application."""
 
+from bartending_game import config
+
 import os
 from unittest.mock import patch
 
@@ -15,10 +17,15 @@ def test_game_app_initialization() -> None:
     try:
         app = GameApp()
 
-        assert app.screen.get_size() == (960, 540)
+        assert app.screen.get_size() == (1280, 720)
         assert app.running is True
     finally:
         pygame.quit()
+
+
+def test_game_app_framerate() -> None:
+    """Verify the application uses the intended FPS target."""
+    assert config.TARGET_FPS == 60
 
 
 def test_game_app_quits_on_escape() -> None:
