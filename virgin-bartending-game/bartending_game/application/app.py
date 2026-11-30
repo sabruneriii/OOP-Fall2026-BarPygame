@@ -3,8 +3,10 @@
 
 import pygame
 
-from functools import partial
-
+from bartending_game.application.states.gameplay import GameplayState
+from bartending_game.gameplay.session import GameSession
+from bartending_game.persistence.levels import LevelLoader
+from bartending_game.application.states.level_select import LevelSelectState
 from bartending_game.application.states.high_scores import HighScoresState
 from bartending_game.persistence.high_scores import HighScoreStore
 from bartending_game.presentation.audio import AudioManager
@@ -86,18 +88,11 @@ class GameApp:
             finally:
                 pygame.quit()
 
-    def _unavailable_screen(self, name: str) -> None:
-        """Report a screen that has not yet been implemented."""
-        print(f"{name} screen is not implemented yet.")
-
     def _create_main_menu(self) -> MainMenuState:
         """Construct the menu using shared application services."""
         return MainMenuState(
             assets=self.assets,
-            on_play=partial(
-                self._unavailable_screen,
-                "Gameplay",
-            ),
+            on_play=self.open_level_select,
             on_settings=self.open_settings,
             on_high_scores=self.open_high_scores,
             on_exit=self.quit,
@@ -113,6 +108,32 @@ class GameApp:
                 on_back=self.open_main_menu,
                 on_audio_change=self._apply_audio_settings,
                 on_ui_click=self._play_ui_click,
+            )
+        )
+
+    def open_level_select(self) -> None:
+        """Transition to the level selection screen."""
+        self.change_state(
+            LevelSelectState(
+                assets=self.assets,
+                on_level_one=self.open_gameplay,
+                on_back=self.open_main_menu,
+                on_ui_click=self._play_ui_click,
+            )
+        )
+
+    def open_gameplay(self) -> None:
+        """Create a fresh Level 1 gameplay session."""
+        level = LevelLoader().load("level_1")
+        session = GameSession(level)
+
+        self.change_state(
+            GameplayState(
+                assets=self.assets,
+                session=session,
+                on_back=self.open_level_select,
+                on_ui_click=self._play_ui_click,
+                on_game_sound=self._play_game_sound,
             )
         )
 
@@ -153,3 +174,8 @@ class GameApp:
         """Play the menu selection sound when audio is available."""
         if self.audio is not None:
             self.audio.play_sound("ui_click")
+
+    def _play_game_sound(self, sound_name: str) -> None:
+        """Play a gameplay effect when audio is available."""
+        if self.audio is not None:
+            self.audio.play_sound(sound_name)
