@@ -201,3 +201,41 @@ def test_unavailable_audio_reports_warning(
             assert "audio mixer is unavailable" in output.lower()
         finally:
             pygame.quit()
+
+
+# Gameplay audio delegation tests.
+
+
+def test_game_sound_delegates_to_audio_manager():
+    """GameApp forwards gameplay sounds to AudioManager."""
+    app = GameApp.__new__(GameApp)
+    app.audio = Mock()
+
+    app._play_game_sound("drink_correct")
+
+    app.audio.play_sound.assert_called_once_with(
+        "drink_correct"
+    )
+
+
+def test_incorrect_game_sound_delegates_to_audio_manager():
+    """Incorrect selection sounds use the same audio system."""
+    app = GameApp.__new__(GameApp)
+    app.audio = Mock()
+
+    app._play_game_sound("drink_incorrect")
+
+    app.audio.play_sound.assert_called_once_with(
+        "drink_incorrect"
+    )
+
+
+def test_game_sound_without_audio_manager():
+    """Gameplay audio safely handles an unavailable mixer."""
+    app = GameApp.__new__(GameApp)
+    app.audio = None
+
+    app._play_game_sound("drink_correct")
+    app._play_game_sound("drink_incorrect")
+
+    assert app.audio is None

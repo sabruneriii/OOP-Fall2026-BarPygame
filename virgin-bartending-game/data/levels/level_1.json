@@ -1,0 +1,20 @@
+
+{
+  "level_id": "level_1",
+  "name": "Level 1",
+  "time_limit_seconds": 180,
+  "orders": [
+    {
+      "customer_id": "customer_1",
+      "drink_id": "drink_1"
+    },
+    {
+      "customer_id": "customer_2",
+      "drink_id": "drink_2"
+    },
+    {
+      "customer_id": "customer_3",
+      "drink_id": "drink_3"
+    }
+  ]
+}
