@@ -1,51 +1,103 @@
+
 @startuml
-' Virgin Bartending Game — Development View V2 (design-stage)
-' UML package diagram: planned Python source organization and dependencies.
-title Virgin Bartending Game — Development View (Package Diagram)
+' Virgin Bartending Game - Development View
+' Final implementation package structure
+title Virgin Bartending Game - Development View (Package Diagram)
 
 top to bottom direction
 skinparam shadowing false
 skinparam packageStyle rectangle
 skinparam linetype ortho
-skinparam nodesep 30
-skinparam ranksep 38
-skinparam defaultFontSize 13
-skinparam ArrowColor #555555
-skinparam package {
-  BackgroundColor #FAFAF4
-  BorderColor #555555
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam defaultFontSize 12
+
+package "bartending_game" {
+
+  package "application" as Application {
+    package "states" as States {
+      class "Screen State Classes" as ScreenStates
+    }
+
+    class "GameApp\n(app.py)" as App
+  }
+
+  package "gameplay" as Gameplay {
+    class "GameSession\n(session.py)" as Session
+    class "DrinkPreparation\n(preparation.py)" as Preparation
+
+    package "minigames" as Minigames {
+      class "SelectionMinigame\nGlassSelection\nLiquidSelection\nGarnishSelection" as MiniClasses
+    }
+  }
+
+  package "models" as Models {
+    class "Customer, Drink\nLevelConfig, LevelOrder\nScoreEntry, GameSettings" as ModelClasses
+    class "Catalog\n(catalog.py)" as Catalog
+  }
+
+  package "scoring" as Scoring {
+    interface "ScoringStrategy" as Strategy
+    class "StandardScoringStrategy" as Standard
+  }
+
+  package "persistence" as Persistence {
+    class "LevelLoader" as LevelLoader
+    class "HighScoreStore" as HighScoreStore
+  }
+
+  package "presentation" as Presentation {
+    class "AssetManager\nAudioManager\nButton, Slider\nSelectionPanel" as UI
+  }
+
+  class "config.py" as Config
 }
 
-package "bartending_game.application\n(app.py, states/)" as Application
-package "bartending_game.gameplay\n(session.py, orders.py)" as Gameplay
-package "bartending_game.models\n(customer.py, recipe.py, order.py)" as Models
-package "bartending_game.minigames\n(base.py, pour.py, shake.py, garnish.py)" as Minigames
-package "bartending_game.scoring\n(manager.py, strategies.py)" as Scoring
-package "bartending_game.storage\n(loader.py, high_scores.py)" as Storage
-package "bartending_game.presentation\n(assets.py, audio.py)" as Presentation
+' Package-level dependencies.
+Application ..> Gameplay : manages sessions
+Application ..> Models : uses data
+Application ..> Scoring : calculates scores
+Application ..> Persistence : loads / saves
+Application ..> Presentation : renders UI / audio
 
-' Dashed arrows represent Python import / source-code dependencies.
-Application ..> Gameplay : controls session
-Application ..> Storage : reads / saves high scores
-Application ..> Presentation : UI / audio
+Gameplay ..> Models : resolves orders
+Minigames ..> Models : checks drink recipes
 
-Gameplay ..> Models : uses orders and recipes
-Gameplay ..> Minigames : creates and runs stages
-Gameplay ..> Scoring : awards points
-Gameplay ..> Storage : loads customer / recipe data
+Persistence ..> Models : constructs records
+Presentation ..> Models : uses settings
+Presentation ..> Minigames : displays options
 
-' Minigames receive primitive target values from GameSession,
-' so no direct Minigames -> Models dependency is necessary.
-Storage ..> Models : constructs loaded records
+Models ..> Config : default settings
+Application ..> Config : window / frame configuration
 
-' Layout hints only; no additional semantic dependencies.
-Minigames -[hidden]right- Scoring
-Scoring -[hidden]right- Storage
+package "Project Resources" as Resources {
+  class "assets/\nImages and Audio" as Assets <<resource>>
+  class "data/levels/\nLevel 1 JSON" as LevelData <<resource>>
+  class "data/high_scores.json\nLocal Leaderboard" as ScoresData <<resource>>
+}
+
+package "Development and Validation" as Dev {
+  class "tests/\npytest and Hypothesis" as Tests <<tests>>
+  class "tools/\nSprite Utilities" as Tools <<utility>>
+  class "docs/uml/\nPlantUML Documentation" as Docs <<documentation>>
+}
+
+Presentation ..> Assets : loads resources
+Persistence ..> LevelData : reads
+Persistence ..> ScoresData : reads / writes
+
+Tests ..> Application : tests behavior
+Tests ..> Gameplay : tests mechanics
+Tests ..> Persistence : tests storage
+
+Tools ..> Assets : prepares artwork
 
 legend bottom
-  Dashed arrows show source-code dependencies between packages.
-  GameSession passes recipe target values to minigames.
-  Keep models and scoring independent of Pygame when possible.
-  Tests, assets, and CI tooling live outside the runtime package.
+  Dashed arrows indicate source-level dependencies
+  or relationships with supporting project resources.
+
+  Minigames is nested inside gameplay.
+  Tests and sprite tools are outside the runtime package.
 endlegend
+
 @enduml

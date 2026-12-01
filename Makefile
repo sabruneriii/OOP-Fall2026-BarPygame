@@ -56,7 +56,7 @@ run-test-coverage:
 		--cov-report=html:docs/htmlcov tests/
 
 create-docs:
-	$(HEADLESS) pdoc -o docs/code-docs main
+	$(HEADLESS) pdoc -o docs/code-docs ./bartending_game
 
 create-uml:
 	$(HEADLESS) make create-uml

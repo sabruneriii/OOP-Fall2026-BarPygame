@@ -1,7 +1,7 @@
 
 """Unit tests for the graphical gameplay state."""
 
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, PropertyMock, call, patch
 
 import pygame
 import pytest
@@ -1294,3 +1294,70 @@ def test_level_completion_callback_is_not_repeated(
     gameplay.update(10.0)
 
     assert received_scores == [3900]
+
+
+def test_missing_preparation_is_handled_safely(
+    state,
+) -> None:
+    """Gameplay handles an unexpectedly missing drink preparation."""
+    state._preparation = None
+
+    # A missing preparation should not trigger a stage sound.
+    state._play_stage_sound()
+
+    # Rebuilding the panel should leave it absent.
+    state._refresh_selection_panel()
+
+    assert state._selection_panel is None
+
+    # Player selections must be rejected without a preparation.
+    with pytest.raises(
+        RuntimeError,
+        match="No active drink preparation",
+    ):
+        state.select_option("stemmed")
+
+
+def test_missing_minigame_does_not_create_selection_panel(
+    state,
+) -> None:
+    """An unavailable minigame cannot produce a selection panel."""
+    assert state._preparation is not None
+
+    with patch.object(
+        type(state._preparation),
+        "current_minigame",
+        new_callable=PropertyMock,
+    ) as current_minigame:
+        current_minigame.return_value = None
+
+        state._refresh_selection_panel()
+
+    assert state._selection_panel is None
+
+
+def test_missing_preparation_does_not_complete_order(
+    state,
+) -> None:
+    """Order completion is ignored without a preparation."""
+    state._preparation = None
+
+    state._complete_order()
+
+    assert state.session.completed_orders == 0
+    assert state.total_score == 0
+
+
+def test_missing_customer_does_not_render_order(
+    state,
+    surface,
+) -> None:
+    """An unavailable customer prevents order rendering."""
+    with patch.object(
+        type(state.session),
+        "current_customer",
+        new_callable=PropertyMock,
+    ) as current_customer:
+        current_customer.return_value = None
+
+        state._draw_active_session(surface)

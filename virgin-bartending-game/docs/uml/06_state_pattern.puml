@@ -1,0 +1,93 @@
+
+@startuml
+' Virgin Bartending Game - State Design Pattern
+' Final implementation
+title Virgin Bartending Game - State Pattern (Class Diagram)
+
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam nodesep 30
+skinparam ranksep 40
+skinparam defaultFontSize 13
+hide empty members
+
+class GameApp <<Context>> {
+  + current_state: GameState
+  + run(): void
+  + handle_event(event): void
+  + update(dt: float): void
+  + render(): void
+  + change_state(next_state: GameState): void
+  + open_main_menu(): void
+  + open_level_select(): void
+  + open_gameplay(): void
+  + open_settings(): void
+  + open_high_scores(): void
+  + open_score_submission(score: int): void
+}
+
+abstract class GameState <<State>> {
+  {abstract} + handle_event(event): void
+  {abstract} + update(dt: float): void
+  {abstract} + render(surface): void
+}
+
+package "Concrete States" {
+  class MainMenuState <<ConcreteState>>
+  class LevelSelectState <<ConcreteState>>
+  class GameplayState <<ConcreteState>>
+  class SettingsState <<ConcreteState>>
+  class ScoreSubmissionState <<ConcreteState>>
+  class HighScoresState <<ConcreteState>>
+}
+
+GameApp --> "1" GameState : current_state
+
+GameState <|-- MainMenuState
+GameState <|-- LevelSelectState
+GameState <|-- GameplayState
+GameState <|-- SettingsState
+GameState <|-- ScoreSubmissionState
+GameState <|-- HighScoresState
+
+note right of GameApp
+  Context:
+  Owns the application lifecycle.
+
+  Delegates input, updates, and
+  rendering to current_state.
+
+  Replaces the active state when
+  navigation callbacks execute.
+end note
+
+note left of GameState
+  State interface:
+  Defines the three operations
+  every screen must implement.
+end note
+
+note bottom of GameplayState
+  GameplayState manages a GameSession,
+  DrinkPreparation, and scoring.
+
+  Successful level completion invokes
+  the callback that opens score submission.
+end note
+
+legend bottom
+  State Pattern roles:
+
+  Context       = GameApp
+  State         = GameState
+  ConcreteState = Six screen implementations
+
+  State transitions are coordinated
+  by GameApp through navigation callbacks.
+endlegend
+
+@enduml

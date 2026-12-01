@@ -1,0 +1,191 @@
+
+@startuml
+' Virgin Bartending Game - Gameplay and Session
+' Final implementation class relationships
+title Virgin Bartending Game - Gameplay and Session (Class Diagram)
+
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam nodesep 35
+skinparam ranksep 40
+skinparam defaultFontSize 12
+hide empty members
+
+package "Application" {
+  class GameplayState {
+    - _session: GameSession
+    - _preparation: DrinkPreparation
+    - _selection_panel: SelectionPanel
+    - _scoring_strategy: ScoringStrategy
+    - _order_start_time: float
+    - _order_scores: list[int]
+    + session: GameSession
+    + preparation: DrinkPreparation
+    + total_score: int
+    + select_option(selected_id: str): SelectionResult
+    + update(dt: float): void
+    - _complete_order(): void
+    - _refresh_selection_panel(play_stage_sound: bool = False): void
+  }
+}
+
+package "Session Management" {
+  class GameSession {
+    - _level: LevelConfig
+    - _order_index: int
+    - _remaining_time: float
+    - _status: SessionStatus
+    + level: LevelConfig
+    + status: SessionStatus
+    + remaining_time: float
+    + completed_orders: int
+    + current_order: LevelOrder
+    + current_customer: Customer
+    + current_drink: Drink
+    + update(delta_seconds: float): void
+    + complete_order(): void
+  }
+
+  enum SessionStatus {
+    ACTIVE
+    COMPLETED
+    TIMED_OUT
+  }
+}
+
+package "Drink Preparation" {
+  class DrinkPreparation {
+    - _drink: Drink
+    - _stage_index: int
+    - _mistakes: int
+    - _minigames: dict
+    + drink: Drink
+    + stage: PreparationStage
+    + mistakes: int
+    + is_complete: bool
+    + current_minigame: SelectionMinigame
+    + make_selection(selected_id: str): SelectionResult
+    + advance(): void
+    + record_mistake(): void
+  }
+
+  enum PreparationStage {
+    GLASS
+    LIQUID
+    GARNISH
+    COMPLETE
+  }
+
+  abstract class SelectionMinigame {
+    + make_selection(selected_id: str): SelectionResult
+    + available_options(): tuple[str, ...]
+    + correct_option(): str
+  }
+
+  class GlassSelection
+  class LiquidSelection
+  class GarnishSelection
+
+  class SelectionResult {
+    + selected_id: str
+    + correct: bool
+  }
+
+  SelectionMinigame <|-- GlassSelection
+  SelectionMinigame <|-- LiquidSelection
+  SelectionMinigame <|-- GarnishSelection
+
+  DrinkPreparation *-- "3" SelectionMinigame : manages
+  DrinkPreparation --> PreparationStage : current stage
+  SelectionMinigame ..> SelectionResult : creates
+}
+
+package "Level and Order Models" {
+  class LevelConfig {
+    + level_id: str
+    + name: str
+    + time_limit_seconds: int
+    + orders: tuple[LevelOrder, ...]
+  }
+
+  class LevelOrder {
+    + customer_id: str
+    + drink_id: str
+  }
+
+  class Customer {
+    + customer_id: str
+    + name: str
+  }
+
+  class Drink {
+    + drink_id: str
+    + name: str
+    + glass_id: str
+    + ingredient_id: str
+    + garnish_id: str
+  }
+
+  LevelConfig *-- "1..*" LevelOrder : contains
+}
+
+package "Supporting Services" {
+  interface ScoringStrategy {
+    + calculate_score(mistakes: int, elapsed_seconds: float): int
+  }
+
+  class SelectionPanel {
+    + handle_event(event): bool
+    + draw(surface): void
+  }
+}
+
+' Relationships between subsystems
+
+GameplayState --> "1" GameSession : manages
+GameplayState --> "0..1" DrinkPreparation : current drink
+GameplayState --> "1" ScoringStrategy : delegates scoring
+GameplayState --> "0..1" SelectionPanel : presents choices
+
+GameSession --> "1" LevelConfig : runs
+GameSession --> "1" SessionStatus : tracks
+GameSession ..> LevelOrder : current order
+GameSession ..> Customer : resolves
+GameSession ..> Drink : resolves
+
+DrinkPreparation --> "1" Drink : prepares
+SelectionMinigame --> "1" Drink : checks recipe
+
+SelectionPanel --> SelectionMinigame : displays options
+
+note right of GameSession
+  GameSession controls the level timer
+  and advances the active order.
+
+  It does not manage selections
+  or calculate points.
+end note
+
+note right of DrinkPreparation
+  Correct selection:
+  Advance to the next stage.
+
+  Incorrect selection:
+  Record a mistake and remain
+  on the current stage.
+end note
+
+note bottom of GameplayState
+  When an order is complete:
+  1. Calculate elapsed preparation time.
+  2. Request a score from ScoringStrategy.
+  3. Advance GameSession.
+  4. Accumulate the order score.
+  5. Prepare the next drink, if available.
+end note
+
+@enduml

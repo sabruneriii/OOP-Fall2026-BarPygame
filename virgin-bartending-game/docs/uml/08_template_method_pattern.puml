@@ -1,0 +1,120 @@
+
+@startuml
+' Virgin Bartending Game - Template Method Pattern
+' Final selection minigame implementation
+title Virgin Bartending Game - Template Method Pattern (Class Diagram)
+
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam nodesep 35
+skinparam ranksep 40
+skinparam defaultFontSize 13
+hide empty members
+
+abstract class SelectionMinigame <<AbstractClass>> {
+  - _drink: Drink
+  + drink: Drink
+  + make_selection(selected_id: str): SelectionResult
+  {abstract} + available_options(): tuple[str, ...]
+  {abstract} + correct_option(): str
+}
+
+package "Concrete Minigames" {
+  class GlassSelection <<ConcreteClass>> {
+    + GLASS_OPTIONS: tuple[str, ...]
+    + available_options(): tuple[str, ...]
+    + correct_option(): str
+  }
+
+  class LiquidSelection <<ConcreteClass>> {
+    + LIQUID_OPTIONS: tuple[str, ...]
+    + available_options(): tuple[str, ...]
+    + correct_option(): str
+  }
+
+  class GarnishSelection <<ConcreteClass>> {
+    + GARNISH_OPTIONS: tuple[str, ...]
+    + available_options(): tuple[str, ...]
+    + correct_option(): str
+  }
+}
+
+class Drink <<Model>> {
+  + drink_id: str
+  + glass_id: str
+  + ingredient_id: str
+  + garnish_id: str
+}
+
+class SelectionResult <<DataClass>> {
+  + selected_id: str
+  + correct: bool
+}
+
+class DrinkPreparation <<Client>> {
+  - _minigames: dict
+  + current_minigame: SelectionMinigame
+  + make_selection(selected_id: str): SelectionResult
+  + advance(): void
+  + record_mistake(): void
+}
+
+SelectionMinigame <|-- GlassSelection
+SelectionMinigame <|-- LiquidSelection
+SelectionMinigame <|-- GarnishSelection
+
+SelectionMinigame --> "1" Drink : reads recipe
+SelectionMinigame ..> SelectionResult : creates result
+
+DrinkPreparation *-- "3" SelectionMinigame : manages stages
+
+note left of SelectionMinigame
+  Template Method:
+  make_selection(selected_id)
+
+  1. Validate input type.
+  2. Call available_options().
+  3. Reject unknown options.
+  4. Call correct_option().
+  5. Return SelectionResult.
+
+  Subclasses cannot change the
+  algorithm without overriding it.
+end note
+
+note right of GlassSelection
+  Correct choice:
+  drink.glass_id
+end note
+
+note right of LiquidSelection
+  Correct choice:
+  drink.ingredient_id
+end note
+
+note right of GarnishSelection
+  Correct choice:
+  drink.garnish_id
+end note
+
+legend bottom
+  Template Method Pattern roles:
+
+  AbstractClass = SelectionMinigame
+  Template Method = make_selection()
+  Primitive Operations = available_options(),
+                         correct_option()
+  Concrete Classes = GlassSelection,
+                     LiquidSelection,
+                     GarnishSelection
+
+  DrinkPreparation coordinates stage progression
+  and records mistakes; those responsibilities
+  are separate from the template method.
+endlegend
+
+@enduml
