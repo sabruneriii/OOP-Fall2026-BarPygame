@@ -1,11 +1,12 @@
 
 """Unit tests for the graphical gameplay state."""
 
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 import pygame
 import pytest
 
+from bartending_game.scoring.strategy import ScoringStrategy
 from bartending_game.gameplay.preparation import PreparationStage
 
 from bartending_game import config
@@ -1045,3 +1046,251 @@ def test_final_order_does_not_play_new_glass_sound(
         call("drink_correct"),
     ]
     assert state._selection_panel is None
+
+
+def test_gameplay_starts_with_zero_score(state):
+    """A new gameplay session begins with no earned points."""
+    assert state.order_scores == ()
+    assert state.total_score == 0
+
+
+def test_perfect_first_order_earns_maximum_score(state):
+    """Completing a drink immediately earns maximum points."""
+    state.select_option("stemmed")
+    state.select_option("red")
+    state.select_option("orange_peel")
+
+    assert state.order_scores == (1300,)
+    assert state.total_score == 1300
+
+
+def test_mistakes_reduce_order_score(state):
+    """Each incorrect selection reduces the completed order's score."""
+    state.select_option("martini")
+    state.select_option("stemmed")
+
+    state.select_option("blue")
+    state.select_option("red")
+
+    state.select_option("cherry")
+    state.select_option("orange_peel")
+
+    assert state.order_scores == (1000,)
+    assert state.total_score == 1000
+
+
+def test_elapsed_time_reduces_order_score(state):
+    """Preparation time reduces the speed bonus."""
+    state.update(10.5)
+
+    state.select_option("stemmed")
+    state.select_option("red")
+    state.select_option("orange_peel")
+
+    assert state.order_scores == (1245,)
+    assert state.total_score == 1245
+
+
+def test_scores_accumulate_across_all_customers(state):
+    """Completed orders contribute to the final session score."""
+    first_recipe = ("stemmed", "red", "orange_peel")
+    second_recipe = ("martini", "blue", "orange_peel")
+    third_recipe = ("martini", "yellow", "cherry_slice")
+
+    for option in first_recipe:
+        state.select_option(option)
+
+    assert state.order_scores == (1300,)
+
+    state.update(10.0)
+    state.select_option("stemmed")
+
+    for option in second_recipe:
+        state.select_option(option)
+
+    assert state.order_scores == (1300, 1150)
+
+    state.update(20.0)
+
+    for option in third_recipe:
+        state.select_option(option)
+
+    assert state.order_scores == (1300, 1150, 1200)
+    assert state.total_score == 3650
+    assert state.session.completed_orders == 3
+
+
+def test_incomplete_order_does_not_earn_points(state):
+    """Partial drink preparation never awards points."""
+    state.select_option("stemmed")
+    state.select_option("red")
+
+    assert state.order_scores == ()
+    assert state.total_score == 0
+
+
+def test_timeout_preserves_completed_order_scores(state):
+    """Timeout preserves earned points without scoring unfinished drinks."""
+    state.select_option("stemmed")
+    state.select_option("red")
+    state.select_option("orange_peel")
+
+    state.select_option("martini")
+    state.update(180.0)
+
+    assert state.order_scores == (1300,)
+    assert state.total_score == 1300
+    assert state.session.completed_orders == 1
+
+
+def test_custom_scoring_strategy_is_used(
+    assets,
+    session,
+):
+    """Gameplay delegates scoring to the injected strategy."""
+
+    class FixedScoringStrategy(ScoringStrategy):
+        """Award a fixed number of points for any completed drink."""
+
+        def calculate_score(
+            self,
+            mistakes: int,
+            elapsed_seconds: float,
+        ) -> int:
+            """Return a fixed score regardless of preparation details."""
+            return 777
+
+    gameplay = GameplayState(
+        assets=assets,
+        session=session,
+        on_back=lambda: None,
+        scoring_strategy=FixedScoringStrategy(),
+    )
+
+    gameplay.update(20.0)
+
+    gameplay.select_option("stemmed")
+    gameplay.select_option("red")
+    gameplay.select_option("orange_peel")
+
+    assert gameplay.order_scores == (777,)
+    assert gameplay.total_score == 777
+    assert gameplay.session.completed_orders == 1
+
+
+def test_render_displays_initial_score(state, surface):
+    """The score counter displays zero at the start of gameplay."""
+    with patch.object(state, "_draw_text") as draw_text:
+        state.render(surface)
+
+    displayed_messages = [
+        call.args[1]
+        for call in draw_text.call_args_list
+    ]
+
+    assert "Score: 0" in displayed_messages
+    assert state.total_score == 0
+
+
+def test_render_displays_updated_score(state, surface):
+    """The score counter reflects points earned from completed orders."""
+    state.update(10.0)
+
+    state.select_option("stemmed")
+    state.select_option("red")
+    state.select_option("orange_peel")
+
+    assert state.total_score == 1250
+
+    with patch.object(state, "_draw_text") as draw_text:
+        state.render(surface)
+
+    displayed_messages = [
+        call.args[1]
+        for call in draw_text.call_args_list
+    ]
+
+    assert "Score: 1250" in displayed_messages
+    assert state.total_score == 1250
+
+
+def test_level_completion_callback_receives_final_score(
+    assets,
+    session,
+):
+    """A completed level reports its final accumulated score."""
+    received_scores: list[int] = []
+
+    gameplay = GameplayState(
+        assets=assets,
+        session=session,
+        on_back=lambda: None,
+        on_level_complete=received_scores.append,
+    )
+
+    recipes = (
+        ("stemmed", "red", "orange_peel"),
+        ("martini", "blue", "orange_peel"),
+        ("martini", "yellow", "cherry_slice"),
+    )
+
+    for recipe in recipes:
+        for option in recipe:
+            gameplay.select_option(option)
+
+    assert gameplay.total_score == 3900
+    assert received_scores == [3900]
+
+
+def test_level_completion_callback_not_called_on_timeout(
+    assets,
+    session,
+):
+    """Timing out does not submit a completed-level score."""
+    received_scores: list[int] = []
+
+    gameplay = GameplayState(
+        assets=assets,
+        session=session,
+        on_back=lambda: None,
+        on_level_complete=received_scores.append,
+    )
+
+    gameplay.select_option("stemmed")
+    gameplay.select_option("red")
+    gameplay.select_option("orange_peel")
+
+    gameplay.update(180.0)
+
+    assert gameplay.total_score == 1300
+    assert received_scores == []
+
+
+def test_level_completion_callback_is_not_repeated(
+    assets,
+    session,
+):
+    """Further updates cannot report the completed level twice."""
+    received_scores: list[int] = []
+
+    gameplay = GameplayState(
+        assets=assets,
+        session=session,
+        on_back=lambda: None,
+        on_level_complete=received_scores.append,
+    )
+
+    recipes = (
+        ("stemmed", "red", "orange_peel"),
+        ("martini", "blue", "orange_peel"),
+        ("martini", "yellow", "cherry_slice"),
+    )
+
+    for recipe in recipes:
+        for option in recipe:
+            gameplay.select_option(option)
+
+    gameplay.update(10.0)
+    gameplay.update(10.0)
+
+    assert received_scores == [3900]

@@ -7,7 +7,10 @@ from unittest.mock import Mock, patch
 import pygame
 import pytest
 
-from bartending_game import config
+from bartending_game.application.states.gameplay import GameplayState
+from bartending_game.application.states.score_submission import (
+    ScoreSubmissionState,
+)
 from bartending_game.application.app import GameApp
 from bartending_game.application.states.high_scores import HighScoresState
 from bartending_game.models.high_score import ScoreEntry
@@ -22,8 +25,8 @@ def app(tmp_path: Path) -> GameApp:
     instance = GameApp.__new__(GameApp)
 
     instance.assets = Mock(spec=AssetManager)
-    instance.assets.get_scaled_image.return_value = (
-        pygame.Surface(config.WINDOW_SIZE)
+    instance.assets.get_scaled_image.side_effect = (
+        lambda path, size: pygame.Surface(size)
     )
 
     instance.high_scores = HighScoreStore(
@@ -127,3 +130,228 @@ def test_scores_reload_when_screen_reopens(
     assert app.current_state._entries == [
         ScoreEntry("Player", 900),
     ]
+
+
+def test_submitted_score_is_saved_locally(
+    app,
+    tmp_path: Path,
+) -> None:
+    """Submitting a score persists it in the local leaderboard."""
+    score_path = tmp_path / "high_scores.json"
+    app.high_scores = HighScoreStore(score_path)
+
+    app.open_score_submission(3650)
+
+    assert isinstance(app.current_state, ScoreSubmissionState)
+
+    submission = app.current_state
+
+    submission._name = "Alex"
+    submission.submit()
+
+    entries = HighScoreStore(score_path).load()
+
+    assert len(entries) == 1
+    assert entries[0].name == "Alex"
+    assert entries[0].score == 3650
+
+    assert score_path.exists()
+    assert isinstance(app.current_state, HighScoresState)
+
+
+def test_skipping_score_submission_does_not_save(
+    app,
+    tmp_path: Path,
+) -> None:
+    """Skipping submission leaves the local leaderboard unchanged."""
+    score_path = tmp_path / "high_scores.json"
+    app.high_scores = HighScoreStore(score_path)
+
+    app.open_score_submission(3650)
+
+    assert isinstance(app.current_state, ScoreSubmissionState)
+
+    app.current_state.skip()
+
+    assert not score_path.exists()
+    assert HighScoreStore(score_path).load() == []
+    assert isinstance(app.current_state, HighScoresState)
+
+
+def test_score_submission_cannot_be_saved_twice(
+    app,
+    tmp_path: Path,
+) -> None:
+    """Repeated submission attempts cannot create duplicate scores."""
+    score_path = tmp_path / "high_scores.json"
+    app.high_scores = HighScoreStore(score_path)
+
+    app.open_score_submission(3650)
+
+    assert isinstance(app.current_state, ScoreSubmissionState)
+
+    submission = app.current_state
+    submission._name = "Alex"
+
+    submission.submit()
+    submission.submit()
+
+    entries = HighScoreStore(score_path).load()
+
+    assert len(entries) == 1
+    assert entries[0].name == "Alex"
+    assert entries[0].score == 3650
+    assert isinstance(app.current_state, HighScoresState)
+
+
+def test_complete_game_and_save_high_score(
+    app,
+    tmp_path: Path,
+) -> None:
+    """Completing gameplay saves a named score to the leaderboard."""
+    score_path = tmp_path / "high_scores.json"
+    app.high_scores = HighScoreStore(score_path)
+
+    # Start Level 1.
+    app.open_gameplay()
+
+    assert isinstance(app.current_state, GameplayState)
+
+    gameplay = app.current_state
+
+    recipes = (
+        ("stemmed", "red", "orange_peel"),
+        ("martini", "blue", "orange_peel"),
+        ("martini", "yellow", "cherry_slice"),
+    )
+
+    # Complete every customer order without mistakes.
+    for recipe in recipes:
+        for option in recipe:
+            gameplay.select_option(option)
+
+    # Completing the level opens name entry.
+    assert gameplay.total_score == 3900
+    assert isinstance(app.current_state, ScoreSubmissionState)
+
+    submission = app.current_state
+    assert submission.score == 3900
+
+    # Simulate typing the player's name.
+    for character in "Alex":
+        event = pygame.event.Event(
+            pygame.KEYDOWN,
+            key=ord(character.lower()),
+            unicode=character,
+        )
+        submission.handle_event(event)
+
+    # Submit using Enter.
+    submission.handle_event(
+        pygame.event.Event(
+            pygame.KEYDOWN,
+            key=pygame.K_RETURN,
+            unicode="\r",
+        )
+    )
+
+    # Verify that the application opens the leaderboard.
+    assert isinstance(app.current_state, HighScoresState)
+
+    # Load the JSON file using a separate store instance.
+    entries = HighScoreStore(score_path).load()
+
+    assert len(entries) == 1
+    assert entries[0].name == "Alex"
+    assert entries[0].score == 3900
+    assert score_path.exists()
+
+
+def test_corrupted_leaderboard_allows_retry(
+    app: GameApp,
+    tmp_path: Path,
+) -> None:
+    """A failed save preserves the player's name and allows retry."""
+    score_path = tmp_path / "high_scores.json"
+    score_path.write_text("{invalid json", encoding="utf-8")
+
+    app.high_scores = HighScoreStore(score_path)
+    app.open_score_submission(3650)
+
+    assert isinstance(app.current_state, ScoreSubmissionState)
+
+    submission = app.current_state
+    submission._name = "Alex"
+
+    # Saving should fail without leaving the submission screen.
+    submission.submit()
+
+    assert app.current_state is submission
+    assert submission.name == "Alex"
+    assert submission.score == 3650
+    assert submission._error_message == (
+        "Unable to save score. Retry or skip."
+    )
+
+    # A failed save must not overwrite the corrupted file.
+    assert score_path.read_text(encoding="utf-8") == "{invalid json"
+
+    # Simulate repairing the local leaderboard file.
+    score_path.write_text(
+        '{"version": 1, "scores": []}',
+        encoding="utf-8",
+    )
+
+    # Retry the same submission.
+    submission.submit()
+
+    assert isinstance(app.current_state, HighScoresState)
+
+    entries = HighScoreStore(score_path).load()
+
+    assert entries == [ScoreEntry("Alex", 3650)]
+
+
+def test_filesystem_error_allows_retry(
+    app: GameApp,
+    tmp_path: Path,
+) -> None:
+    """A filesystem save failure preserves score entry for retry."""
+    score_path = tmp_path / "high_scores.json"
+    app.high_scores = HighScoreStore(score_path)
+
+    app.open_score_submission(3650)
+
+    assert isinstance(app.current_state, ScoreSubmissionState)
+
+    submission = app.current_state
+    submission._name = "Alex"
+
+    # Simulate a filesystem error when saving.
+    with patch.object(
+        app.high_scores,
+        "record",
+        side_effect=OSError("Permission denied"),
+    ) as record:
+        submission.submit()
+        record.assert_called_once_with(ScoreEntry("Alex", 3650))
+
+    # The player should remain on the submission screen.
+    assert app.current_state is submission
+    assert submission.name == "Alex"
+    assert submission.score == 3650
+    assert submission._error_message == (
+        "Unable to save score. Retry or skip."
+    )
+
+    # The failed operation must not create a leaderboard file.
+    assert not score_path.exists()
+
+    # Once the simulated error is removed, retry normally.
+    submission.submit()
+
+    assert isinstance(app.current_state, HighScoresState)
+
+    entries = HighScoreStore(score_path).load()
+
+    assert entries == [ScoreEntry("Alex", 3650)]

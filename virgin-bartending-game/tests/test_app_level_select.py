@@ -6,6 +6,9 @@ from unittest.mock import Mock, call
 import pygame
 import pytest
 
+from bartending_game.application.states.score_submission import (
+    ScoreSubmissionState,
+)
 from bartending_game import config
 from bartending_game.application.app import GameApp
 from bartending_game.application.states.gameplay import GameplayState
@@ -229,7 +232,7 @@ def test_gameplay_selections_advance_order(app):
 
 
 def test_gameplay_can_complete_all_orders(app):
-    """The player can complete all three orders through sprite clicks."""
+    """Completing all orders opens score submission."""
     app.open_gameplay()
 
     recipes = (
@@ -242,11 +245,8 @@ def test_gameplay_can_complete_all_orders(app):
         for option_id in recipe:
             click_gameplay_option(app, option_id)
 
-    session = app.current_state.session
-
-    assert session.status is SessionStatus.COMPLETED
-    assert session.completed_orders == 3
-    assert session.current_order is None
+    assert isinstance(app.current_state, ScoreSubmissionState)
+    assert app.current_state.score == 3900
 
 
 def test_gameplay_can_time_out(app):
