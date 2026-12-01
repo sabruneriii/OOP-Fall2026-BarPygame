@@ -9,7 +9,7 @@ HEADLESS = $(DOCKER) run --rm --no-deps -e SDL_VIDEODRIVER=dummy $(SERVICE)
 .DEFAULT_GOAL := help
 .PHONY: all build run check-style fix-style check-type check-types \
     run-security-check run-test run-test-coverage create-docs create-uml \
-    uml clean clean-uml help
+    uml clean clean-uml reset-high-scores help
 
 all: check-style check-types run-security-check run-test
 	@echo "All checks passed!"
@@ -63,6 +63,11 @@ create-uml:
 
 uml: create-uml
 
+# Remove only the locally stored leaderboard.
+reset-high-scores:
+	@rm -f -- "$(GAME_DIR)/data/high_scores.json"
+	@echo "Local high-score leaderboard reset."
+
 clean-uml:
 	$(HEADLESS) make clean-uml
 
@@ -86,3 +91,4 @@ help:
 	@echo "make clean-uml          Clean generated UML PNG files"
 	@echo "make clean              Remove Python test caches"
 	@echo "make all                Run all quality checks"
+	@echo "make reset-high-scores  Reset the local leaderboard"

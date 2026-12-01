@@ -5,6 +5,8 @@ from collections.abc import Callable
 
 import pygame
 
+from bartending_game.scoring.standard import StandardScoringStrategy
+from bartending_game.scoring.strategy import ScoringStrategy
 from bartending_game.gameplay.preparation import (
     DrinkPreparation,
     PreparationStage,
@@ -49,6 +51,8 @@ class GameplayState(GameState):
         on_back: Callable[[], None],
         on_ui_click: Callable[[], None] | None = None,
         on_game_sound: Callable[[str], None] | None = None,
+        scoring_strategy: ScoringStrategy | None = None,
+        on_level_complete: Callable[[int], None] | None = None,
     ) -> None:
         """Prepare the gameplay screen and its shared services."""
         if not isinstance(session, GameSession):
@@ -59,6 +63,16 @@ class GameplayState(GameState):
         self._on_back = on_back
         self._on_ui_click = on_ui_click
         self._on_game_sound = on_game_sound
+        self._on_level_complete = on_level_complete
+
+        self._scoring_strategy = (
+            scoring_strategy
+            if scoring_strategy is not None
+            else StandardScoringStrategy()
+        )
+
+        self._order_start_time = self._session.remaining_time
+        self._order_scores: list[int] = []
 
         self._background = assets.get_scaled_image(
             self.BACKGROUND_PATH,
@@ -95,6 +109,16 @@ class GameplayState(GameState):
     def preparation(self) -> DrinkPreparation | None:
         """Expose the current customer's drink preparation."""
         return self._preparation
+
+    @property
+    def order_scores(self) -> tuple[int, ...]:
+        """Return scores for completed drink orders."""
+        return tuple(self._order_scores)
+
+    @property
+    def total_score(self) -> int:
+        """Return the accumulated session score."""
+        return sum(self._order_scores)
 
     def _handle_panel_selection(self, selected_id: str) -> None:
         """Handle a graphical selection without returning its result."""
@@ -190,11 +214,31 @@ class GameplayState(GameState):
         return result
 
     def _complete_order(self) -> None:
-        """Finish the current order and prepare the next drink."""
+        """Score the completed order and prepare the next drink."""
         if self._session.status is not SessionStatus.ACTIVE:
             return
 
+        if self._preparation is None:
+            return
+
+        elapsed_seconds = (
+            self._order_start_time - self._session.remaining_time
+        )
+
+        order_score = self._scoring_strategy.calculate_score(
+            mistakes=self._preparation.mistakes,
+            elapsed_seconds=elapsed_seconds,
+        )
+
         self._session.complete_order()
+        self._order_scores.append(order_score)
+
+        if (
+            self._session.completed_orders == len(self._session.level.orders)
+            and self._on_level_complete is not None
+        ):
+            self._on_level_complete(self.total_score)
+
         self._refresh_customer_sprite()
 
         next_drink = self._session.current_drink
@@ -204,6 +248,8 @@ class GameplayState(GameState):
             if next_drink is not None
             else None
         )
+
+        self._order_start_time = self._session.remaining_time
 
         self._refresh_selection_panel(play_stage_sound=True)
 
@@ -384,6 +430,13 @@ class GameplayState(GameState):
             f"Time: {minutes:02d}:{seconds:02d}",
             (950, 50),
             44,
+        )
+
+        self._draw_text(
+            surface,
+            f"Score: {self.total_score}",
+            (950, 105),
+            36,
         )
 
         if self._session.status is SessionStatus.ACTIVE:

@@ -3,6 +3,10 @@
 
 import pygame
 
+from bartending_game.models.high_score import ScoreEntry
+from bartending_game.application.states.score_submission import (
+    ScoreSubmissionState,
+)
 from bartending_game.application.states.gameplay import GameplayState
 from bartending_game.gameplay.session import GameSession
 from bartending_game.persistence.levels import LevelLoader
@@ -134,6 +138,18 @@ class GameApp:
                 on_back=self.open_level_select,
                 on_ui_click=self._play_ui_click,
                 on_game_sound=self._play_game_sound,
+                on_level_complete=self.open_score_submission,
+            )
+        )
+
+    def open_score_submission(self, score: int) -> None:
+        """Open player-name entry after completing a level."""
+        self.change_state(
+            ScoreSubmissionState(
+                score=score,
+                on_submit=self._submit_score,
+                on_skip=self.open_high_scores,
+                assets=self.assets,
             )
         )
 
@@ -179,3 +195,18 @@ class GameApp:
         """Play a gameplay effect when audio is available."""
         if self.audio is not None:
             self.audio.play_sound(sound_name)
+
+    def _submit_score(self, name: str, score: int) -> None:
+        """Save a completed score or report a recoverable failure."""
+        entry = ScoreEntry(name=name, score=score)
+
+        try:
+            self.high_scores.record(entry)
+        except (OSError, ValueError):
+            if isinstance(self.current_state, ScoreSubmissionState):
+                self.current_state.show_save_error(
+                    "Unable to save score. Retry or skip."
+                )
+            return
+
+        self.open_high_scores()
