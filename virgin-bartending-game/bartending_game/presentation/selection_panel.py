@@ -76,7 +76,7 @@ class SelectionPanel:
                 rect,
                 partial(on_select, option_id),
                 image=image,
-                )
+            )
 
             self._buttons.append(button)
 

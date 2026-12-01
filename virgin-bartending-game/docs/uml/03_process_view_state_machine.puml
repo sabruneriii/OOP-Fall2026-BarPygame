@@ -1,47 +1,78 @@
+
 @startuml
-' Virgin Bartending Game - Process View (Screen State Machine V2)
-' Layout revision: shorter labels, concise notes, directional transitions.
-title Virgin Bartending Game - Process View (Screen State Machine)
+' Virgin Bartending Game - Process View
+' Final application screen and session transitions
+title Virgin Bartending Game - Process View (State Machine)
 
 top to bottom direction
 skinparam shadowing false
 skinparam linetype ortho
-skinparam roundcorner 12
-skinparam nodesep 30
-skinparam ranksep 40
+skinparam roundcorner 10
+skinparam nodesep 35
+skinparam ranksep 45
 hide empty description
 
 state "Main Menu" as MainMenu
-state "Gameplay" as Gameplay
-state "Results" as Results
-state "Tutorial" as Tutorial
+state "Level Selection" as LevelSelect
 state "Settings" as Settings
 state "High Scores" as HighScores
+state "Score Submission" as ScoreSubmission
 
-[*] --> MainMenu : Launch
+state "Gameplay" as Gameplay {
+  state "Active Session" as Active
+  state "Timed Out" as TimedOut
 
-' Primary gameplay path in a vertical arrangement.
-MainMenu -down-> Gameplay : Start Game
-Gameplay -down-> Results : Timer expires
-Results -up-> Gameplay : Play Again
-Results --> MainMenu : Main Menu
+  [*] --> Active
+  Active --> TimedOut : Timer reaches zero
+}
 
-' Secondary screens return to the main menu.
-MainMenu -left-> Tutorial : Tutorial
-Tutorial --> MainMenu : Back
-MainMenu -right-> Settings : Settings
-Settings --> MainMenu : Back
+[*] --> MainMenu : Launch application
+
+MainMenu --> LevelSelect : Play
+MainMenu --> Settings : Settings
 MainMenu --> HighScores : High Scores
-HighScores --> MainMenu : Back
-MainMenu --> [*] : Quit
+MainMenu --> [*] : Exit
 
-note right of Gameplay
-  One active order at a time.
-  Pour -> Shake -> Garnish.
+LevelSelect --> Gameplay : Select Level 1
+LevelSelect --> MainMenu : Back / Escape
+
+Gameplay --> LevelSelect : Back / Escape
+
+Active --> ScoreSubmission : Complete final order
+
+Settings --> MainMenu : Back / Escape
+HighScores --> MainMenu : Back / Escape
+
+ScoreSubmission --> HighScores : Submit score successfully
+ScoreSubmission --> HighScores : Skip submission
+
+ScoreSubmission --> ScoreSubmission : Save fails / Show error
+
+note right of Active
+  Three sequential orders.
+  Each order requires:
+  1. Glass selection
+  2. Liquid selection
+  3. Garnish selection
+
+  Correct choices advance preparation.
+  Incorrect choices record mistakes.
 end note
 
-note right of Results
-  Display and save final score.
+note right of TimedOut
+  GameplayState displays "Time's Up!"
+  and preserves earned points.
+
+  No score-submission screen opens.
+  The player can return to level selection.
+end note
+
+note right of ScoreSubmission
+  Enter a player name to save the
+  completed level's final score.
+
+  A failed save allows another attempt.
+  The player may also skip saving.
 end note
 
 @enduml

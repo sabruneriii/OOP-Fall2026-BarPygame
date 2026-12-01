@@ -351,3 +351,62 @@ def test_skip_button_discards_submission(
 
     assert submissions == []
     assert skips == ["skipped"]
+
+
+def test_skip_after_completed_submission_is_ignored(
+    submission_state: ScoreSubmissionState,
+    submission_callbacks: tuple[list[tuple[str, int]], list[str]],
+) -> None:
+    """Skipping directly after submission cannot trigger a callback."""
+    submissions, skips = submission_callbacks
+
+    send_key(submission_state, pygame.K_a, "A")
+    submission_state.submit()
+    submission_state.skip()
+
+    assert submissions == [("A", 3650)]
+    assert skips == []
+
+
+def test_non_string_character_is_ignored(
+    submission_state: ScoreSubmissionState,
+) -> None:
+    """Invalid character types cannot modify the player name."""
+    submission_state._append_character(123)
+
+    assert submission_state.name == ""
+
+
+def test_empty_and_nonprintable_characters_are_ignored(
+    submission_state: ScoreSubmissionState,
+) -> None:
+    """Empty and nonprintable input cannot modify the player name."""
+    send_key(submission_state, pygame.K_a, "")
+    send_key(submission_state, pygame.K_RETURN, "\n")
+
+    assert submission_state.name == ""
+
+
+def test_render_displays_save_error(
+    submission_state: ScoreSubmissionState,
+    pygame_ready,
+) -> None:
+    """Rendering includes the error message after a failed save."""
+    surface = pygame.Surface((1280, 720))
+
+    submission_state.show_save_error(
+        "Unable to save score. Retry or skip."
+    )
+
+    with patch.object(
+        submission_state,
+        "_draw_text",
+    ) as draw_text:
+        submission_state.render(surface)
+
+    messages = [
+        call.args[1]
+        for call in draw_text.call_args_list
+    ]
+
+    assert "Unable to save score. Retry or skip." in messages

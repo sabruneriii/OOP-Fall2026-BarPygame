@@ -1,0 +1,86 @@
+
+@startuml
+' Virgin Bartending Game - Strategy Design Pattern
+' Final scoring implementation
+title Virgin Bartending Game - Strategy Pattern (Class Diagram)
+
+left to right direction
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam nodesep 40
+skinparam ranksep 45
+skinparam defaultFontSize 13
+hide empty members
+
+class GameplayState <<Context>> {
+  - _scoring_strategy: ScoringStrategy
+  - _order_scores: list[int]
+  - _order_start_time: float
+  + total_score: int
+  + order_scores: tuple[int, ...]
+  - _complete_order(): void
+}
+
+abstract class ScoringStrategy <<Strategy>> {
+  {abstract} + calculate_score(
+    mistakes: int,
+    elapsed_seconds: float
+  ): int
+}
+
+class StandardScoringStrategy <<ConcreteStrategy>> {
+  + BASE_POINTS: int = 1000
+  + MISTAKE_PENALTY: int = 100
+  + MAX_SPEED_BONUS: int = 300
+  + SPEED_PENALTY_PER_SECOND: int = 5
+  + calculate_score(
+    mistakes: int,
+    elapsed_seconds: float
+  ): int
+}
+
+class DrinkPreparation {
+  + mistakes: int
+  + is_complete: bool
+}
+
+class GameSession {
+  + remaining_time: float
+  + complete_order(): void
+}
+
+GameplayState --> "1" ScoringStrategy : delegates scoring
+ScoringStrategy <|-- StandardScoringStrategy
+
+GameplayState --> DrinkPreparation : reads mistakes
+GameplayState --> GameSession : tracks elapsed time
+
+note bottom of GameplayState
+  On order completion:
+  1. Calculate elapsed preparation time.
+  2. Read the number of mistakes.
+  3. Delegate scoring to the strategy.
+  4. Append the resulting order score.
+  5. Advance the GameSession.
+end note
+
+note right of StandardScoringStrategy
+  Accuracy component:
+  max(0, 1000 - 100 * mistakes)
+
+  Speed component:
+  max(0, 300 - 5 * ceil(seconds))
+
+  Final order score:
+  accuracy + speed
+end note
+
+note bottom of ScoringStrategy
+  A different scoring implementation
+  can be injected into GameplayState
+  without changing its gameplay logic.
+end note
+
+@enduml

@@ -1,171 +1,248 @@
+
 @startuml
-' Virgin Bartending Game — Logical View v4 (design-stage)
-' Cross-view alignment: input handling, score retrieval and minigame creation.
-title Virgin Bartending Game — Logical View (Class Diagram)
+' Virgin Bartending Game - Logical View
+' Final implementation architecture
+title Virgin Bartending Game - Logical View (Class Diagram)
 
 top to bottom direction
 skinparam classAttributeIconSize 0
 skinparam linetype ortho
-skinparam nodesep 22
-skinparam ranksep 30
 skinparam packageStyle rectangle
 skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontSize 12
 hide empty members
 
-package "Application  |  State" as Application {
+package "Application | State Pattern" {
   class GameApp {
-    - current_state: GameState
+    + current_state: GameState
+    + assets: AssetManager
+    + settings: GameSettings
+    + high_scores: HighScoreStore
+    + audio: AudioManager
     + run(): void
+    + handle_event(event): void
+    + update(dt: float): void
+    + render(): void
     + change_state(next_state: GameState): void
+    + open_gameplay(): void
+    + open_score_submission(score: int): void
   }
+
   abstract class GameState {
     {abstract} + handle_event(event): void
     {abstract} + update(dt: float): void
     {abstract} + render(surface): void
   }
+
   class MainMenuState
-  class GameplayState
-  class ResultsState
+  class LevelSelectState
+  class GameplayState {
+    - _session: GameSession
+    - _preparation: DrinkPreparation
+    - _scoring_strategy: ScoringStrategy
+    - _order_scores: list[int]
+    + select_option(selected_id: str): SelectionResult
+    + total_score: int
+    - _complete_order(): void
+  }
   class SettingsState
-  class TutorialState
+  class ScoreSubmissionState {
+    + submit(): void
+    + skip(): void
+    + show_save_error(message: str): void
+  }
   class HighScoresState
 
-  GameApp --> "1" GameState : active
   GameState <|-- MainMenuState
+  GameState <|-- LevelSelectState
   GameState <|-- GameplayState
-  GameState <|-- ResultsState
   GameState <|-- SettingsState
-  GameState <|-- TutorialState
+  GameState <|-- ScoreSubmissionState
   GameState <|-- HighScoresState
+
+  GameApp --> "1" GameState : active state
 }
 
-package "Gameplay  |  Orders & Session" as Gameplay {
+package "Gameplay | Session and Preparation" {
   class GameSession {
-    - session_duration: float
-    - remaining_time: float
-    - active_order: DrinkOrder [0..1]
-    - active_minigame: Minigame [0..1]
-    - current_minigame_index: int
-    - minigame_results: list[float]
-    + GameSession(duration: float, orders: OrderManager, scores: ScoreManager)
-    + start(): void
-    + handle_event(event): void
-    + update(dt: float): void
-    - initialize_minigame(): void
-    + advance_minigame(): void
+    - _level: LevelConfig
+    - _order_index: int
+    - _remaining_time: float
+    - _status: SessionStatus
+    + current_customer: Customer
+    + current_drink: Drink
+    + update(delta_seconds: float): void
     + complete_order(): void
-    + is_finished(): bool
-    + get_final_score(): int
-  }
-  class OrderManager {
-    + next_order(): DrinkOrder
-  }
-  class DrinkOrder {
-    + customer: Customer
-    + recipe: DrinkRecipe
-  }
-  class Customer {
-    + id: str
-    + name: str
-  }
-  class DrinkRecipe {
-    + id: str
-    + name: str
-    + pour_target: float
-    + shake_target: float
-    + garnish_target: tuple[float, float]
   }
 
-  GameSession --> "1" OrderManager : selects orders
-  GameSession --> "0..1" DrinkOrder : active order
-  OrderManager ..> DrinkOrder : creates
-  DrinkOrder --> "1" Customer : customer
-  DrinkOrder --> "1" DrinkRecipe : recipe
+  enum SessionStatus {
+    ACTIVE
+    COMPLETED
+    TIMED_OUT
+  }
+
+  class DrinkPreparation {
+    - _drink: Drink
+    - _stage_index: int
+    - _mistakes: int
+    + current_minigame: SelectionMinigame
+    + make_selection(selected_id: str): SelectionResult
+    + advance(): void
+    + record_mistake(): void
+  }
+
+  enum PreparationStage {
+    GLASS
+    LIQUID
+    GARNISH
+    COMPLETE
+  }
+
+  GameSession --> SessionStatus : status
+  DrinkPreparation --> PreparationStage : stage
 }
 
-package "Minigames  |  Template Method" as Minigames {
-  abstract class Minigame {
-    - completed: bool
-    - quality: float
-    + play_step(dt: float): void
-    {abstract} + handle_event(event): void
-    {abstract} # update_progress(dt: float): void
-    {abstract} # has_reached_goal(): bool
-    {abstract} # evaluate_result(): float
-    + is_complete(): bool
-    + get_quality(): float
+package "Minigames | Template Method Pattern" {
+  abstract class SelectionMinigame {
+    - _drink: Drink
+    + make_selection(selected_id: str): SelectionResult
+    {abstract} + available_options(): tuple[str, ...]
+    {abstract} + correct_option(): str
   }
-  class PourMinigame {
-    - fill_level: float
-    - target_level: float
+
+  class GlassSelection
+  class LiquidSelection
+  class GarnishSelection
+
+  class SelectionResult {
+    + selected_id: str
+    + correct: bool
   }
-  class ShakeMinigame {
-    - shake_progress: float
-    - target_shakes: float
-  }
-  class GarnishMinigame {
-    - placement: tuple[float, float]
-    - target_position: tuple[float, float]
-  }
-  Minigame <|-- PourMinigame
-  Minigame <|-- ShakeMinigame
-  Minigame <|-- GarnishMinigame
+
+  SelectionMinigame <|-- GlassSelection
+  SelectionMinigame <|-- LiquidSelection
+  SelectionMinigame <|-- GarnishSelection
+
+  SelectionMinigame ..> SelectionResult : returns
 }
 
-package "Scoring  |  Strategy" as Scoring {
-  class ScoreManager {
-    - total_score: int
-    - strategy: ScoringStrategy
-    + ScoreManager(strategy: ScoringStrategy)
-    + award_order(results: list[float]): int
-    + get_total(): int
-    + reset(): void
-  }
+package "Scoring | Strategy Pattern" {
   interface ScoringStrategy {
-    + calculate_score(results: list[float]): int
+    + calculate_score(mistakes: int, elapsed_seconds: float): int
   }
-  class AverageQualityStrategy
-  class WeightedQualityStrategy {
-    - weights: list[float]
+
+  class StandardScoringStrategy {
+    + calculate_score(mistakes: int, elapsed_seconds: float): int
   }
-  ScoreManager --> "1" ScoringStrategy : delegates to
-  ScoringStrategy <|.. AverageQualityStrategy
-  ScoringStrategy <|.. WeightedQualityStrategy
+
+  ScoringStrategy <|.. StandardScoringStrategy
 }
 
-package "Storage  |  Local Files" as Storage {
-  class DataLoader {
-    + load_customers(path: str): list[Customer]
-    + load_recipes(path: str): list[DrinkRecipe]
+package "Models | Game Data" {
+  class LevelConfig {
+    + level_id: str
+    + name: str
+    + time_limit_seconds: int
+    + orders: tuple[LevelOrder, ...]
   }
-  class HighScoreRepository {
-    + load_scores(): list[int]
-    + save_score(score: int): void
+
+  class LevelOrder {
+    + customer_id: str
+    + drink_id: str
   }
+
+  class Customer {
+    + customer_id: str
+    + name: str
+    + full_body_sprite: str
+  }
+
+  class Drink {
+    + drink_id: str
+    + name: str
+    + glass_id: str
+    + ingredient_id: str
+    + garnish_id: str
+  }
+
+  class ScoreEntry {
+    + name: str
+    + score: int
+  }
+
+  class GameSettings {
+    + music_volume: float
+    + sfx_volume: float
+  }
+
+  LevelConfig *-- "1..*" LevelOrder : orders
 }
 
-' Cross-subsystem relationships.
-GameplayState *-- "1" GameSession : owns session
-GameSession --> "1" ScoreManager : awards points
-GameSession *-- "0..1" Minigame : owns active instance
-GameSession ..> PourMinigame : creates
-GameSession ..> ShakeMinigame : creates
-GameSession ..> GarnishMinigame : creates
-OrderManager ..> DataLoader : loads customer/recipe data
-ResultsState ..> HighScoreRepository : saves final score
-HighScoresState ..> HighScoreRepository : reads scores
+package "Persistence | Local Storage" {
+  class LevelLoader {
+    + load(level_id: str): LevelConfig
+  }
+
+  class HighScoreStore {
+    + load(): list[ScoreEntry]
+    + record(entry: ScoreEntry): list[ScoreEntry]
+  }
+
+  LevelLoader ..> LevelConfig : constructs
+  HighScoreStore ..> ScoreEntry : persists
+}
+
+package "Presentation | Pygame" {
+  class AssetManager
+  class AudioManager
+  class SelectionPanel
+  class Button
+
+  SelectionPanel --> SelectionMinigame : displays choices
+}
+
+' Cross-subsystem relationships
+
+GameApp --> LevelLoader : loads selected level
+GameApp --> HighScoreStore : owns shared store
+GameApp --> AssetManager : owns shared assets
+GameApp --> AudioManager : optional audio
+GameApp --> GameSettings : owns settings
+
+GameplayState --> GameSession : active session
+GameplayState --> DrinkPreparation : current preparation
+GameplayState --> ScoringStrategy : calculates order scores
+GameplayState --> SelectionPanel : displays choices
+
+GameSession --> LevelConfig : runs level
+GameSession ..> Customer : resolves customer
+GameSession ..> Drink : resolves drink
+
+DrinkPreparation --> Drink : prepares
+DrinkPreparation *-- "3" SelectionMinigame : stage minigames
+
+GameApp ..> ScoreEntry : creates score entry
+HighScoresState --> HighScoreStore : reads leaderboard
+SettingsState --> GameSettings : adjusts audio
+AudioManager --> GameSettings : reads volumes
+
+note right of GameplayState
+  Coordinates preparation, presentation
+  and scoring for the active order.
+  Completed order scores accumulate here.
+end note
 
 note right of GameSession
-  One active order at a time.
-  initialize_minigame() selects Pour,
-  Shake or Garnish using recipe targets.
-  Incomplete orders earn no points.
-  Quality values stay in [0, 1].
+  Manages the countdown and order index.
+  Does not own minigames or calculate scores.
 end note
-note bottom of Minigame
-  Concrete play_step() is the template method:
-  it invokes abstract progress/completion hooks.
+
+note bottom of SelectionMinigame
+  Template method: make_selection()
+  validates the choice, requests the
+  subclass's correct option, and
+  returns a SelectionResult.
 end note
+
 @enduml

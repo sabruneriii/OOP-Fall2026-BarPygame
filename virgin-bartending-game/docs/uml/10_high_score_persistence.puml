@@ -1,0 +1,152 @@
+
+@startuml
+' Virgin Bartending Game - High-Score Persistence
+' Final implementation class relationships
+title Virgin Bartending Game - High-Score Persistence (Class Diagram)
+
+left to right direction
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam defaultFontSize 12
+hide empty members
+
+package "Application" {
+  class GameApp {
+    + high_scores: HighScoreStore
+    + current_state: GameState
+    + open_score_submission(score: int): void
+    + open_high_scores(): void
+    - _submit_score(name: str, score: int): void
+  }
+
+  class GameplayState {
+    + total_score: int
+    - _complete_order(): void
+  }
+
+  class ScoreSubmissionState {
+    - _score: int
+    - _name: str
+    - _finished: bool
+    - _error_message: str
+    + score: int
+    + name: str
+    + submit(): void
+    + skip(): void
+    + show_save_error(message: str): void
+  }
+
+  class HighScoresState {
+    - _entries: list[ScoreEntry]
+    - _load_error: bool
+    + handle_event(event): void
+    + update(dt: float): void
+    + render(surface): void
+  }
+
+  abstract class GameState {
+    + handle_event(event): void
+    + update(dt: float): void
+    + render(surface): void
+  }
+
+  GameState <|-- GameplayState
+  GameState <|-- ScoreSubmissionState
+  GameState <|-- HighScoresState
+}
+
+package "Models" {
+  class ScoreEntry <<frozen dataclass>> {
+    + name: str
+    + score: int
+    + MAX_NAME_LENGTH: int = 24
+    + __post_init__(): void
+  }
+}
+
+package "Persistence" {
+  class HighScoreStore {
+    + MAX_ENTRIES: int = 10
+    + FORMAT_VERSION: int = 1
+    - _path: Path
+
+    + __init__(path: Path | None = None): void
+    + load(): list[ScoreEntry]
+    + record(entry: ScoreEntry): list[ScoreEntry]
+
+    - _read_json(): Any
+    - _validate_document(raw_data: Any): list[Any]
+    - {static} _parse_entry(item: Any): ScoreEntry
+    - _save(entries: list[ScoreEntry]): void
+  }
+}
+
+package "Local Filesystem" {
+  class "data/high_scores.json" as ScoreFile <<JSON file>>
+}
+
+' Application relationships
+GameApp --> "1" HighScoreStore : owns shared store
+GameApp --> "1" GameState : current state
+
+GameplayState ..> GameApp : completion callback
+GameApp ..> ScoreSubmissionState : creates
+GameApp ..> HighScoresState : creates
+
+ScoreSubmissionState ..> GameApp : submit / skip callbacks
+GameApp ..> ScoreEntry : constructs
+
+HighScoresState --> HighScoreStore : load()
+HighScoresState --> "0..10" ScoreEntry : displays
+
+' Persistence relationships
+HighScoreStore ..> ScoreEntry : validates / stores
+HighScoreStore --> ScoreFile : reads / atomically replaces
+
+note right of ScoreEntry
+  Validation:
+  - Name must be a nonempty string.
+  - Whitespace is trimmed.
+  - Maximum name length is 24.
+  - Score must be a nonnegative integer.
+end note
+
+note bottom of HighScoreStore
+  record(entry):
+  1. Load existing scores.
+  2. Append the new entry.
+  3. Sort by descending score.
+  4. Retain at most ten entries.
+  5. Write versioned JSON.
+
+  Saving uses a temporary file and
+  os.replace() for atomic replacement.
+end note
+
+note bottom of ScoreSubmissionState
+  Successful submission invokes GameApp.
+
+  Save failure:
+  Display an error and allow retry.
+
+  Skip:
+  Navigate to high scores
+  without recording an entry.
+end note
+
+note bottom of HighScoresState
+  Loads the leaderboard when constructed.
+
+  Missing file:
+  Displays an empty leaderboard.
+
+  Invalid file:
+  Displays a load error.
+end note
+
+@enduml

@@ -1,61 +1,91 @@
+
 @startuml
-' Virgin Bartending Game - 4+1 Use Case View (+1)
-' Version 4: compact layout, minimal annotations
+' Virgin Bartending Game - Use Case View
+' Final implementation
+title Virgin Bartending Game - Use Case View
+
 left to right direction
+
 skinparam shadowing false
 skinparam linetype polyline
-skinparam nodesep 18
-skinparam ranksep 30
 skinparam actorStyle stickman
 skinparam packageStyle rectangle
+skinparam nodesep 25
+skinparam ranksep 35
+skinparam defaultFontSize 13
+
 skinparam usecase {
   BackgroundColor #FFF9DD
   BorderColor #605D72
   ArrowColor #605D72
 }
-skinparam rectangle {
-  BorderColor #555555
-}
 
 actor "Player" as Player
 
 rectangle "Virgin Bartending Game" {
-  usecase "Start Timed\nSession" as UC_Start
-  usecase "Prepare Drink\nOrder" as UC_Order
-  usecase "View Session\nResults" as UC_Results
-  usecase "View Tutorial" as UC_Tutorial
-  usecase "Adjust Settings" as UC_Settings
+
+  usecase "Select Level 1" as UC_Level
+  usecase "Play Timed\nSession" as UC_Play
+  usecase "Prepare Drink\nOrder" as UC_Prepare
+
+  usecase "Select Glass" as UC_Glass
+  usecase "Select Liquid" as UC_Liquid
+  usecase "Select Garnish" as UC_Garnish
+
+  usecase "View Session\nOutcome" as UC_Outcome
+  usecase "Submit High\nScore" as UC_Submit
+  usecase "Skip Score\nSubmission" as UC_Skip
   usecase "View High\nScores" as UC_Scores
+
+  usecase "Adjust Audio\nSettings" as UC_Settings
   usecase "Exit Game" as UC_Exit
 
-  usecase "Pour Drink" as UC_Pour
-  usecase "Shake Drink" as UC_Shake
-  usecase "Garnish Drink" as UC_Garnish
+  ' Preparing an order requires all three selection stages.
+  UC_Prepare .> UC_Glass : <<include>>
+  UC_Prepare .> UC_Liquid : <<include>>
+  UC_Prepare .> UC_Garnish : <<include>>
 
-  ' Required behavior, independent of execution order.
-  UC_Order .> UC_Pour : <<include>>
-  UC_Order .> UC_Shake : <<include>>
-  UC_Order .> UC_Garnish : <<include>>
+  ' Timed gameplay includes preparing customer orders.
+  UC_Play .> UC_Prepare : <<include>>
 
-  ' Keep gameplay cases compact and navigation cases stacked nearby.
-  UC_Start -[hidden]down- UC_Order
-  UC_Order -[hidden]down- UC_Results
-  UC_Results -[hidden]down- UC_Tutorial
-  UC_Tutorial -[hidden]down- UC_Settings
-  UC_Settings -[hidden]down- UC_Scores
-  UC_Scores -[hidden]down- UC_Exit
+  ' The session eventually ends through completion or timeout.
+  UC_Play .> UC_Outcome : <<include>>
 
-  UC_Pour -[hidden]down- UC_Shake
-  UC_Shake -[hidden]down- UC_Garnish
+  ' Score submission is available after level completion.
+  UC_Submit .> UC_Outcome : <<extend>>\n[level completed]
+
+
+  ' The player may skip saving a completed score.
+  UC_Skip .> UC_Outcome : <<extend>>\n[level completed]
+
+  ' Layout guidance.
+  UC_Level -[hidden]down- UC_Play
+  UC_Play -[hidden]down- UC_Outcome
+  UC_Outcome -[hidden]down- UC_Scores
+  UC_Scores -[hidden]down- UC_Settings
+  UC_Settings -[hidden]down- UC_Exit
+
+  UC_Glass -[hidden]down- UC_Liquid
+  UC_Liquid -[hidden]down- UC_Garnish
 }
 
-' Give Graphviz one strong anchor from the actor to the system.
-Player -right- UC_Order
-' Remaining associations have no forced routing direction.
-Player -- UC_Start
-Player -- UC_Results
-Player -- UC_Tutorial
-Player -- UC_Settings
+Player -- UC_Level
+Player -- UC_Play
+Player -- UC_Prepare
+Player -- UC_Submit
+Player -- UC_Skip
 Player -- UC_Scores
+Player -- UC_Settings
 Player -- UC_Exit
+
+note right of UC_Play
+  Level 1 contains three sequential
+  drink orders and a 180-second timer.
+end note
+
+note right of UC_Submit
+  Available after completing all orders.
+  Scores are saved to a local leaderboard.
+end note
+
 @enduml
